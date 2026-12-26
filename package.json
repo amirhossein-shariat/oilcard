@@ -1,0 +1,25 @@
+{
+  "name": "oilcard",
+  "version": "1.0.0",
+  "description": "Persian digital oil change service cards",
+  "main": "server.js",
+  "scripts": {
+    "test": "node --test",
+    "start": "node server.js",
+    "demo": "node server.js --demo"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "commonjs",
+  "dependencies": {
+    "@fontsource-variable/vazirmatn": "^6.0.0",
+    "lucide": "^1.96.0",
+    "web-push": "^4.0.0"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
