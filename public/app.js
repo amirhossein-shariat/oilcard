@@ -16,12 +16,13 @@ const services = [
 ];
 const icon = (name) => '<i data-lucide="' + name + '"></i>';
 const esc = (v) =>
-  String(v ?? "")
+  fa(v ?? "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
-const fa = (v) => String(v).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d]);
+const fa = (v) =>
+  String(v).replace(/[0-9٠-٩]/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d.charCodeAt(0) & 15]);
 const en = (v) => v.replace(/[۰-۹٠-٩]/g, (d) => d.charCodeAt(0) & 15);
 const num = (v) => v.toLocaleString("fa-IR");
 const date = (v, long = false) =>
@@ -124,7 +125,7 @@ function render() {
     .join("");
   const intro = s
     ? `<p>${icon("calendar-days")}${date(Date.now(), true)}</p><h1>${esc(u.name)}</h1>${btn("new", "ثبت سرویس جدید", "plus", "primary")}`
-    : `<p>${esc(fa(u.car))} · ${esc(fa(u.plate))}</p>${latest ? `<h1>تعویض بعدی در <span>${num(latest.next)} کیلومتر</span></h1><p>یادآوری در ${date(latest.due)}</p>` : "<h1>برای ثبت سرویس، کد را به تعویض روغنی بدهید.</h1>"}${btn("code", "نمایش کد مشتری", "key-round", "primary")}`;
+    : `<p>${esc(u.car)} · ${esc(u.plate)}</p>${latest ? `<h1>تعویض بعدی در <span>${num(latest.next)} کیلومتر</span></h1><p>یادآوری در ${date(latest.due)}</p>` : "<h1>برای ثبت سرویس، کد را به تعویض روغنی بدهید.</h1>"}${btn("code", "نمایش کد مشتری", "key-round", "primary")}`;
   root.innerHTML = `<div class="top"><header>${brand}<nav>${header}</nav><div class="tools">
 ${u.sample ? btn("demo:" + (s ? "customer" : "shop"), s ? "نمای مشتری" : "نمای تعویض روغنی", "arrow-right-left", "switch") : ""}
 ${btn("bell", "اعلان‌ها", "bell", "square " + (alerts.some((a) => !a.seen) ? "dot" : ""))}${btn("profile", "حساب کاربری", "user-round", "square avatar")}</div></header></div>
@@ -171,7 +172,7 @@ function plate(value) {
   const match = en(value).match(
     /^(\d{2})\s*([آ-ی]+)\s*(\d{3})\s*(?:ایران)?\s*(\d{2})$/,
   );
-  if (!match) return esc(fa(value));
+  if (!match) return esc(value);
   const [, a, b, c, d] = match;
   return `<span class="plate" dir="ltr"><span>${fa(a)}</span><span>${b}</span><span>${fa(c)}</span><span><small>ایران</small>${fa(d)}</span></span>`;
 }
@@ -197,7 +198,7 @@ function list() {
         .map((c) =>
           btn(
             "detail:" + c.id,
-            `<span class="person">${esc(shop() ? c.name : c.shopName)}</span><span class="car">${esc(fa(c.car))}</span><span class="number">${plate(c.plate)}</span><span class="when ${alerts ? status(c)[0] : ""}">${date(alerts ? c.due : c.created)}</span><span class="open">دیدن کارت ${icon("chevron-left")}</span>`,
+            `<span class="person">${esc(shop() ? c.name : c.shopName)}</span><span class="car">${esc(c.car)}</span><span class="number">${plate(c.plate)}</span><span class="when ${alerts ? status(c)[0] : ""}">${date(alerts ? c.due : c.created)}</span><span class="open">دیدن کارت ${icon("chevron-left")}</span>`,
             "",
             "row",
           ),
@@ -213,7 +214,7 @@ function list() {
 function detail(c, saved = false) {
   show(
     saved ? "کارت سرویس ثبت شد" : "کارت سرویس",
-    `<h3>${esc(fa(c.car))} · ${esc(fa(c.plate))}</h3>
+    `<h3>${esc(c.car)} · ${esc(c.plate)}</h3>
 ${[
   ["مشتری", c.name],
   ["تاریخ سرویس", date(c.created)],
@@ -346,6 +347,24 @@ document.onclick = async (e) => {
     alert(e.message);
   }
 };
+// Normalize visible numbers only. Never change a password or a checkbox value.
+document.addEventListener(
+  "input",
+  (event) => {
+    const field = event.target;
+    if (
+      event.isComposing ||
+      !field.matches('input:not([type]),input[type="search"]')
+    )
+      return;
+    const value = fa(field.value);
+    if (value === field.value) return;
+    const { selectionStart, selectionEnd } = field;
+    field.value = value;
+    field.setSelectionRange(selectionStart, selectionEnd);
+  },
+  true,
+);
 document.onsubmit = async (e) => {
   e.preventDefault();
   const form = e.target,

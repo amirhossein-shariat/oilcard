@@ -16,7 +16,24 @@ const files = {
   "/font.woff2":
     "node_modules/@fontsource-variable/vazirmatn/files/vazirmatn-arabic-wght-normal.woff2",
 };
+// Keep licensed files outside the public repository. Only expose the selected faces.
+const faces = [
+  ["IRANSans", 400, "IRANSans(FaNum).ttf"],
+  ["IRANSans", 500, "IRANSans(FaNum)_Medium.ttf"],
+  ["IRANSans", 700, "IRANSans(FaNum)_Bold.ttf"],
+  ["Kalameh", 800, "KalamehFaNum-ExtraBold.ttf"],
+  ["Kalameh", 900, "KalamehFaNum-Black.ttf"],
+];
+let fontStyles = "";
+for (const [family, weight, name] of faces) {
+  const file = "fonts/" + name;
+  if (!fs.existsSync(file)) continue;
+  const url = `/fonts/${family}-${weight}.ttf`;
+  files[url] = file;
+  fontStyles += `@font-face{font-family:${family};font-weight:${weight};src:url("${url}") format("truetype");font-display:swap;}\n`;
+}
 const types = {
+  ttf: "font/ttf",
   html: "text/html",
   css: "text/css",
   js: "application/javascript",
@@ -223,6 +240,10 @@ http
       "Content-Security-Policy",
       "default-src 'self'; frame-ancestors 'self'; base-uri 'none'",
     );
+    if (req.url === "/fonts.css") {
+      res.setHeader("Content-Type", "text/css");
+      return res.end(fontStyles);
+    }
     const file = Object.hasOwn(files, req.url) && files[req.url];
     if (file && fs.existsSync(file)) {
       res.setHeader("Content-Type", types[file.split(".").pop()]);
