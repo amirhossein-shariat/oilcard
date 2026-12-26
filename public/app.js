@@ -33,10 +33,11 @@ const date = (v, long = false) =>
     weekday: long ? "long" : undefined,
   });
 const shop = () => state.user.role === "shop";
-const btn = (action, label, symbol = "", cls = "") =>
-  `<button type="button" class="${cls}" data-action="${action}">${symbol ? icon(symbol) : ""}${label}</button>`;
-const brand =
-  '<strong class="brand"><b>' + icon("droplet") + "</b>روغن‌یار</strong>";
+const btn = (action, label, symbol = "", cls = "") => {
+  const compact = cls.includes("square");
+  return `<button type="button" class="${cls}" data-action="${action}" ${compact ? 'aria-label="' + label + '" title="' + label + '"' : ""}>${symbol ? icon(symbol) : ""}${compact ? "" : label}</button>`;
+};
+const brand = `<strong class="brand"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#172337" d="M25 1C20 9 6 19 6 29a18 18 0 1 0 36 0C42 21 32 10 25 1Z"/><path fill="white" d="M7 39Q13 23 32 18Q18 27 19 47L7 48Z"/><path fill="#ffb400" d="M32 22Q27 29 23 47C39 47 44 31 32 22Z"/></svg>روغن‌یار</strong>`;
 const field = (label, key, opts = "") =>
   `<label>${label}<input required name="${key}" ${opts}></label>`;
 const phone = field(
@@ -73,6 +74,7 @@ function show(title, html) {
     html;
   lucide.createIcons();
   modal.showModal();
+  modal.scrollTop = 0;
 }
 async function load(initial = false) {
   state = await api("state");
@@ -110,50 +112,33 @@ function render() {
   if (!state.user) return auth();
   const { user: u, cards, alerts } = state,
     s = shop(),
-    latest = cards[0];
-  const active = cards.filter(
-    (c, i) => cards.findIndex((r) => r.customer === c.customer) === i,
-  );
-  const metrics = [
-    [
-      "clipboard-check",
-      "سرویس‌های امروز",
-      cards.filter((c) => date(c.created) === date(Date.now())).length,
-      "today",
-    ],
-    ["users", "کل مشتریان", active.length, "customers"],
-    [
-      "calendar-clock",
-      "موعد تا ۷ روز آینده",
-      active.filter((c) => status(c)[0] === "near").length,
-      "near",
-    ],
+    latest = cards[0],
+    home = view === "home";
+  const nav = [
+    ["home", "خانه", "house"],
+    ["cards", "سوابق سرویس", "history"],
+    ["alerts", "یادآوری‌ها", "calendar-days"],
   ];
-  root.innerHTML = `<div class="top"><header>${brand}<nav>${[
-    ["home", "پیشخوان", "layout-dashboard"],
-    ["cards", "کارت‌های سرویس", "layers"],
-    ["alerts", "یادآوری‌ها", "calendar-clock"],
-  ]
+  const header = nav
     .map(([key, title, i]) => btn(key, title, i, key === view ? "active" : ""))
-    .join("")}</nav>
-<div class="tools">${u.sample ? btn("demo:" + (s ? "customer" : "shop"), s ? "نمای مشتری" : "نمای تعمیرگاه", "arrow-right-left", "switch") : ""}
-${btn("bell", "اعلان‌ها", "bell", "square " + (alerts.some((a) => !a.seen) ? "dot" : ""))}${btn("profile", "حساب کاربری", s ? "store" : "user", "square avatar")}</div></header></div>
-<main>${
-    view === "home"
-      ? `<article><div>${icon("calendar-days")} ${date(Date.now(), true)}</div><h1>${esc(s ? u.name : u.car)}</h1>
-${s ? btn("new", "ثبت سرویس جدید", "plus", "yellow") : `<p>${esc(fa(u.plate))}</p>${btn("code", "کد اتصال  " + fa(u.code), "key-round", "yellow")}`}</article>
-${s ? `<div class="metrics">${metrics.map(([i, label, value, key]) => btn(key, `<span>${label}<b>${num(value)}</b></span>${icon("chevron-left")}`, i)).join("")}</div>` : latest ? `<section class="next"><h2>تعویض بعدی در ${num(latest.next)} کیلومتر</h2>تاریخ یادآوری  ·  ${date(latest.due)}</section>` : ""}`
-      : ""
-  }
-<section><header><h2>${view === "home" ? "آخرین سرویس‌ها" : view === "alerts" ? "یادآوری‌ها" : { today: "سرویس‌های امروز", customers: "آخرین کارت هر مشتری", near: "موعد تا ۷ روز آینده" }[view] || "کارت‌های سرویس"}</h2>
-${view === "home" ? btn("cards", "مشاهده همه", "arrow-left", "more") : s ? btn("new", "ثبت سرویس", "plus", "primary") : ""}</header>
+    .join("");
+  const intro = s
+    ? `<p>${icon("calendar-days")}${date(Date.now(), true)}</p><h1>${esc(u.name)}</h1>${btn("new", "ثبت سرویس جدید", "plus", "primary")}`
+    : `<p>${esc(fa(u.car))} · ${esc(fa(u.plate))}</p>${latest ? `<h1>تعویض بعدی در <span>${num(latest.next)} کیلومتر</span></h1><p>یادآوری در ${date(latest.due)}</p>` : "<h1>برای ثبت سرویس، کد را به تعویض روغنی بدهید.</h1>"}${btn("code", "نمایش کد مشتری", "key-round", "primary")}`;
+  root.innerHTML = `<div class="top"><header>${brand}<nav>${header}</nav><div class="tools">
+${u.sample ? btn("demo:" + (s ? "customer" : "shop"), s ? "نمای مشتری" : "نمای تعویض روغنی", "arrow-right-left", "switch") : ""}
+${btn("bell", "اعلان‌ها", "bell", "square " + (alerts.some((a) => !a.seen) ? "dot" : ""))}${btn("profile", "حساب کاربری", "user-round", "square avatar")}</div></header></div>
+<main>${home ? '<article class="' + (s ? "shop" : "client") + '">' + intro + "</article>" : ""}
+<section><header><h2>${home ? "آخرین سرویس‌ها" : view === "alerts" ? "یادآوری‌ها" : "سوابق سرویس"}</h2>
+${!home && s ? btn("new", "ثبت سرویس", "plus", "primary") : ""}
+${s ? `<label class="search">${icon("search")}<input type="search" aria-label="جستجو" id="query" placeholder="جستجوی نام، پلاک یا خودرو" value="${esc(query)}"></label>` : ""}
 ${
-  view !== "home"
-    ? `<div class="search"><input id="query" placeholder="جستجوی نام، پلاک یا خودرو" value="${esc(query)}"><select id="filter">${[
+  !home
+    ? `<select aria-label="زمان یادآوری" id="filter">${[
         ["all", "همه موعدها"],
-        ["late", "سررسیده"],
-        ["near", "نزدیک موعد"],
-        ["ok", "زمان باقی‌ست"],
+        ["late", "موعد گذشته"],
+        ["near", "تا ۷ روز آینده"],
+        ["ok", "بیش از ۷ روز"],
       ]
         .map(
           ([k, t]) =>
@@ -165,65 +150,75 @@ ${
             t +
             "</option>",
         )
-        .join("")}</select></div>`
+        .join("")}</select>`
     : ""
-}
-<div id="list"></div></section>
+}</header>
+<div id="list"></div>${home && cards.length > 5 ? btn("cards", "همه سرویس‌ها", "arrow-left", "more") : ""}</section>
 ${u.sample ? "<footer>نسخه آزمایشی · " + btn("logout", "ورود یا ثبت‌نام") + "</footer>" : ""}</main>`;
   list();
-  if ($("#query")) {
+  if ($("#query"))
     $("#query").oninput = (e) => {
       query = e.target.value;
       list();
     };
+  if ($("#filter"))
     $("#filter").onchange = (e) => {
       filter = e.target.value;
       list();
     };
-  }
+}
+function plate(value) {
+  const match = en(value).match(
+    /^(\d{2})\s*([آ-ی]+)\s*(\d{3})\s*(?:ایران)?\s*(\d{2})$/,
+  );
+  if (!match) return esc(fa(value));
+  const [, a, b, c, d] = match;
+  return `<span class="plate" dir="ltr"><span>${fa(a)}</span><span>${b}</span><span>${fa(c)}</span><span><small>ایران</small>${fa(d)}</span></span>`;
 }
 function list() {
-  const clean = (v) => en(v).replace(/\s/g, "").toLowerCase();
+  const clean = (v) =>
+    en(v)
+      .replace(/\s|ایران/g, "")
+      .toLowerCase();
+  const alerts = view === "alerts";
   const rows = state.cards.filter((c, i, all) => {
-    const current = all.findIndex((r) => r.customer === c.customer) === i;
-    if (["alerts", "customers", "near"].includes(view) && !current)
-      return false;
-    if (
-      (view === "today" && date(c.created) !== date(Date.now())) ||
-      (view === "near" && status(c)[0] !== "near")
-    )
+    if (alerts && all.findIndex((r) => r.customer === c.customer) !== i)
       return false;
     return (
       (filter === "all" || status(c)[0] === filter) &&
       clean(c.name + c.plate + c.car + c.shopName).includes(clean(query))
     );
   });
-  if (view === "alerts") rows.sort((a, b) => a.due - b.due);
-  if (view === "home") rows.splice(5);
+  if (alerts) rows.sort((a, b) => a.due - b.due);
+  if (view === "home" && !query) rows.splice(5);
   $("#list").innerHTML = rows.length
-    ? `<div class="row heading"><span>${shop() ? "مشتری" : "تعویض روغنی"}</span><span>خودرو</span><span>تاریخ سرویس</span><span>کیلومتر بعدی</span><span>موعد یادآوری</span></div>` +
+    ? `<div class="row heading"><span>${shop() ? "نام مشتری" : "تعویض روغنی"}</span><span>خودرو</span><span>پلاک</span><span>${alerts ? "تاریخ یادآوری" : "تاریخ سرویس"}</span></div>` +
       rows
-        .map((c, i) =>
+        .map((c) =>
           btn(
             "detail:" + c.id,
-            `<span class="person"><b class="color${i % 4}">${esc((shop() ? c.name : c.shopName)[0])}</b>${esc(shop() ? c.name : c.shopName)}</span><span>${esc(fa(c.car))}<small>${esc(fa(c.plate))}</small></span><span>${date(c.created)}</span><span>${num(c.next)} <small>km</small></span><span><em class="${status(c)[0]}">${view === "alerts" ? date(c.due) : status(c)[1]}</em></span>${icon("chevron-left")}`,
+            `<span class="person">${esc(shop() ? c.name : c.shopName)}</span><span class="car">${esc(fa(c.car))}</span><span class="number">${plate(c.plate)}</span><span class="when ${alerts ? status(c)[0] : ""}">${date(alerts ? c.due : c.created)}</span><span class="open">دیدن کارت ${icon("chevron-left")}</span>`,
             "",
             "row",
           ),
         )
         .join("")
-    : '<p class="empty">کارتی برای نمایش وجود ندارد.</p>';
+    : '<p class="empty">' +
+      (query || filter !== "all"
+        ? "با این مشخصات کارتی پیدا نشد."
+        : "هنوز کارتی ثبت نشده است.") +
+      "</p>";
   lucide.createIcons();
 }
-function detail(c) {
+function detail(c, saved = false) {
   show(
-    "کارت سرویس",
+    saved ? "کارت سرویس ثبت شد" : "کارت سرویس",
     `<h3>${esc(fa(c.car))} · ${esc(fa(c.plate))}</h3>
 ${[
   ["مشتری", c.name],
   ["تاریخ سرویس", date(c.created)],
-  ["کیلومتر فعلی", num(c.km)],
-  ["تعویض بعدی", num(c.next)],
+  ["کیلومتر هنگام سرویس", num(c.km)],
+  ["تعویض بعدی", num(c.next) + " کیلومتر"],
   ["تاریخ یادآوری", date(c.due)],
   ["تعویض روغنی", c.shopName],
   ["تلفن", fa(c.shopPhone)],
@@ -238,16 +233,17 @@ function newCard() {
   show(
     "ثبت سرویس جدید",
     `<form id="card">
-${state.user.sample ? "<small>اطلاعات مشتری آزمایشی از قبل وارد شده است.</small>" : ""}
-<div class="two">${phone}${field("کد اتصال مشتری", "code", 'inputmode="numeric" maxlength="8"')}</div>
-<div class="two">${field("کیلومتر فعلی", "km", 'inputmode="numeric"')}${field("کیلومتر تعویض بعدی", "next", 'inputmode="numeric"')}</div>
-${field("یادآوری بعد از چند روز؟", "days", 'inputmode="numeric" value="90"')}
-<b>خدمات انجام‌شده</b><div class="two">${services.map((t, i) => '<label class="item"><input type="checkbox" name="items" value="' + i + '" ' + (!i ? "checked disabled" : "") + ">" + t + "</label>").join("")}</div>${submit("ثبت کارت و تنظیم یادآوری")}</form>`,
+${state.user.sample ? "<small>مشتری آزمایشی انتخاب شده است.</small>" : "<small>شماره و کد ۸ رقمی را از مشتری بگیرید. کد در صفحهٔ اصلی اوست.</small>"}
+<div class="two">${phone}${field("کد مشتری", "code", 'inputmode="numeric" maxlength="8"')}</div>
+<div class="two">${field("کیلومتر فعلی", "km", 'inputmode="numeric"')}${field("کیلومتر بعدی", "next", 'inputmode="numeric"')}</div>
+${field("یادآوری بعد از چند روز؟", "days", 'inputmode="numeric" value="۹۰"')}
+<b>چه مواردی عوض شد؟</b><div class="two">${services.map((t, i) => '<label class="item"><input type="checkbox" name="items" value="' + i + '" ' + (!i ? "checked disabled" : "") + ">" + t + "</label>").join("")}</div>${submit("ثبت کارت سرویس")}</form>`,
   );
   if (state.user.sample) {
-    $("#card").elements.phone.value = "09000000001";
-    $("#card").elements.code.value =
-      state.cards.find((c) => c.customer === 2)?.sampleCode || "";
+    $("#card").elements.phone.value = "۰۹۰۰۰۰۰۰۰۰۱";
+    $("#card").elements.code.value = fa(
+      state.cards.find((c) => c.customer === 2)?.sampleCode || "",
+    );
   }
 }
 document.onclick = async (e) => {
@@ -269,7 +265,7 @@ document.onclick = async (e) => {
     if (a === "new") return newCard();
     if (a === "code")
       return show(
-        "کد اتصال مشتری",
+        "کد مشتری",
         "<h1>" +
           fa(state.user.code) +
           "</h1>این کد را همراه شماره موبایل فقط به تعویض روغنی مورد اعتماد خود بدهید. کد بعد از ثبت سرویس تغییر می‌کند.",
@@ -362,13 +358,24 @@ document.onsubmit = async (e) => {
     for (const k of ["km", "next", "days"])
       data[k] = /^\d+$/.test(data[k]) ? Number(data[k]) : null;
     data.items = [0, ...f.getAll("items").map(Number)];
+    const issue = !Number.isInteger(data.km)
+      ? "کیلومتر فعلی را با عدد وارد کنید."
+      : !data.next || data.next <= data.km
+        ? "کیلومتر بعدی باید از کیلومتر فعلی بیشتر باشد."
+        : !data.days || data.days > 365
+          ? "تعداد روز را بین ۱ تا ۳۶۵ وارد کنید."
+          : "";
+    if (issue) {
+      form.querySelector(".err").textContent = issue;
+      return;
+    }
   } else data.role = role;
   form.querySelector("button").disabled = true;
   try {
     await api(card ? "cards" : signup ? "register" : "login", data);
     reset();
     await load();
-    if (card) detail(state.cards[0]);
+    if (card) detail(state.cards[0], true);
   } catch (e) {
     form.querySelector(".err").textContent = e.message;
   } finally {
