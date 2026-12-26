@@ -5,6 +5,7 @@ let state = {},
   view = "home",
   role = "shop",
   signup = false,
+  recovering = false,
   query = "",
   filter = "all";
 const services = [
@@ -51,17 +52,29 @@ const submit = (label) =>
   label +
   "</button>";
 async function api(path, data) {
-  const r = await fetch(
-    "/api/" + path,
-    data
-      ? {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(data),
-        }
-      : {},
-  );
-  const json = await r.json();
+  let r, json;
+  try {
+    r = await fetch(
+      "/api/" + path,
+      data
+        ? {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(data),
+          }
+        : {},
+    );
+    json = await r.json();
+  } catch {
+    throw Error(
+      "ارتباط با سرور برقرار نشد. اینترنت را بررسی و دوباره تلاش کنید.",
+    );
+  }
+  if (r.status === 401) {
+    reset();
+    state = await api("state");
+    render();
+  }
   if (!r.ok) throw Error(json.error);
   return json;
 }
@@ -83,7 +96,18 @@ async function load(initial = false) {
     return demo("shop");
   render();
 }
+async function device() {
+  try {
+    return await (
+      await navigator.serviceWorker?.getRegistration()
+    )?.pushManager?.getSubscription();
+  } catch {
+    return null;
+  }
+}
 async function demo(role) {
+  if (state.user) await disconnectPush();
+
   await api("demo", { role });
   localStorage.removeItem("loggedOut");
   reset();
@@ -95,12 +119,19 @@ function reset() {
   filter = "all";
   query = "";
 }
+async function disconnectPush() {
+  const sub = await device();
+  if (sub) {
+    await api("unsubscribe", { endpoint: sub.endpoint });
+    await sub.unsubscribe().catch(() => {});
+  }
+}
 function auth() {
-  root.innerHTML = `<main class="auth">${brand}<section><h1>${signup ? "ساخت حساب" : "ورود به حساب"}</h1>
+  root.innerHTML = `<main class="auth">${brand}<section><h1>${recovering ? "بازیابی رمز" : signup ? "ساخت حساب" : "ورود به حساب"}</h1>
 <div class="tabs">${["shop", "customer"].map((r, i) => btn("role:" + r, i ? "مشتری" : "تعویض روغنی", "", role === r ? "active" : "")).join("")}</div>
 <form>${signup ? field(role === "shop" ? "نام تعویض روغنی" : "نام و نام خانوادگی", "name") + (role === "shop" ? field("آدرس", "address") : field("مدل خودرو", "car") + field("پلاک خودرو", "plate", 'placeholder="۱۲ ب ۳۴۵ ایران ۶۷"')) : ""}
-${phone}${field("رمز عبور", "password", 'type="password" minlength="8" placeholder="حداقل ۸ کاراکتر"')}${submit(signup ? "ثبت‌نام" : "ورود")}</form>
-${btn("signup", signup ? "حساب دارم، ورود" : "حساب ندارم، ثبت‌نام")}${state.demo ? btn("demo:" + role, "ورود آزمایشی", "eye") : ""}</section></main>`;
+${phone}${field(recovering ? "رمز جدید" : "رمز عبور", "password", 'type="password" minlength="8" maxlength="128" placeholder="حداقل ۸ کاراکتر"')}${state.sms && (signup || recovering) ? '<div id="verify">' + btn("otp", "دریافت کد پیامک", "", "request-code") + '<p role="status"></p>' + field("کد تأیید پیامک", "otp", 'inputmode="numeric" autocomplete="one-time-code" maxlength="6"') + "</div>" : ""}${submit(recovering ? "ذخیره رمز جدید" : signup ? "ثبت‌نام" : "ورود")}</form>
+${state.sms && !signup ? btn("recover", recovering ? "بازگشت به ورود" : "رمز عبور را فراموش کردم") : ""}${recovering ? "" : btn("signup", signup ? "حساب دارم، ورود" : "حساب ندارم، ثبت‌نام")}${state.demo ? btn("demo:" + role, "ورود آزمایشی", "eye") : ""}</section></main>`;
   lucide.createIcons();
 }
 const status = (c) =>
@@ -134,7 +165,7 @@ ${btn("bell", "اعلان‌ها", "bell", "square " + (alerts.some((a) => !a.se
 ${!home && s ? btn("new", "ثبت سرویس", "plus", "primary") : ""}
 ${s ? `<label class="search">${icon("search")}<input type="search" aria-label="جستجو" id="query" placeholder="جستجوی نام، پلاک یا خودرو" value="${esc(query)}"></label>` : ""}
 ${
-  !home
+  view === "alerts"
     ? `<select aria-label="زمان یادآوری" id="filter">${[
         ["all", "همه موعدها"],
         ["late", "موعد گذشته"],
@@ -182,9 +213,8 @@ function list() {
       .replace(/\s|ایران/g, "")
       .toLowerCase();
   const alerts = view === "alerts";
-  const rows = state.cards.filter((c, i, all) => {
-    if (alerts && all.findIndex((r) => r.customer === c.customer) !== i)
-      return false;
+  const rows = state.cards.filter((c) => {
+    if (alerts && !c.current) return false;
     return (
       (filter === "all" || status(c)[0] === filter) &&
       clean(c.name + c.plate + c.car + c.shopName).includes(clean(query))
@@ -240,6 +270,7 @@ ${state.user.sample ? "<small>مشتری آزمایشی انتخاب شده اس
 ${field("یادآوری بعد از چند روز؟", "days", 'inputmode="numeric" value="۹۰"')}
 <b>چه مواردی عوض شد؟</b><div class="two">${services.map((t, i) => '<label class="item"><input type="checkbox" name="items" value="' + i + '" ' + (!i ? "checked disabled" : "") + ">" + t + "</label>").join("")}</div>${submit("ثبت کارت سرویس")}</form>`,
   );
+  $("#card").dataset.request = crypto.randomUUID?.() || "";
   if (state.user.sample) {
     $("#card").elements.phone.value = "۰۹۰۰۰۰۰۰۰۰۱";
     $("#card").elements.code.value = fa(
@@ -252,6 +283,31 @@ document.onclick = async (e) => {
   if (!button) return;
   const [a, id] = button.dataset.action.split(":");
   try {
+    if (a === "retry") return start();
+    if (a === "recover") {
+      recovering = !recovering;
+      return auth();
+    }
+    if (a === "otp") {
+      const msg = $("#verify p");
+      button.disabled = true;
+      try {
+        await api("otp", {
+          phone: en($("[name=phone]").value.trim()),
+          role,
+          purpose: recovering ? "reset" : "register",
+        });
+        msg.textContent =
+          "کد تا ۳ دقیقه معتبر است. ارسال دوباره پس از یک دقیقه.";
+        button.textContent = "ارسال دوباره";
+        $("[name=otp]").focus();
+      } catch (e) {
+        msg.textContent = e.message;
+      } finally {
+        button.disabled = false;
+      }
+      return;
+    }
     if (a === "close") return modal.close();
     if (a === "demo") return await demo(id);
     if (a === "role") {
@@ -263,14 +319,21 @@ document.onclick = async (e) => {
       return auth();
     }
     if (a === "detail") return detail(state.cards.find((c) => c.id == id));
-    if (a === "new") return newCard();
-    if (a === "code")
+    if (a === "new") {
+      if (state.user.sample) await load();
+      if (state.user && shop()) return newCard();
+      return;
+    }
+    if (a === "code") {
+      await load();
+      if (!state.user || shop()) return;
       return show(
         "کد مشتری",
         "<h1>" +
           fa(state.user.code) +
           "</h1>این کد را همراه شماره موبایل فقط به تعویض روغنی مورد اعتماد خود بدهید. کد بعد از ثبت سرویس تغییر می‌کند.",
       );
+    }
     if (a === "profile") {
       const u = state.user;
       return show(
@@ -291,18 +354,29 @@ document.onclick = async (e) => {
       );
     }
     if (a === "logout") {
-      const sub = await navigator.serviceWorker
-        ?.getRegistration()
-        ?.then((r) => r?.pushManager?.getSubscription());
+      const sub = await device();
       await api("logout", { endpoint: sub?.endpoint });
+      await sub?.unsubscribe().catch(() => {});
+      signup = recovering = false;
+      role = state.user.role;
       localStorage.loggedOut = "1";
       reset();
       return await load();
     }
     if (a === "bell") {
+      const sub = await device();
+      const active =
+        sub && (await api("push-status", { endpoint: sub.endpoint })).active;
+      await load();
+      if (!state.user) return;
       show(
         "اعلان‌ها",
-        btn("push", "فعال‌سازی اعلان مرورگر", "bell-ring", "primary") +
+        btn(
+          active ? "disable" : "push",
+          active ? "قطع اعلان این دستگاه" : "فعال‌سازی اعلان این دستگاه",
+          active ? "bell-off" : "bell-ring",
+          "primary",
+        ) +
           '<p id="result"></p>' +
           (state.alerts
             .map(
@@ -315,8 +389,17 @@ document.onclick = async (e) => {
             )
             .join("") || "اعلان جدیدی ندارید."),
       );
-      await api("seen", {});
+      await api("seen", { through: state.alerts[0]?.id || 0 });
+      state.alerts.forEach((x) => (x.seen = 1));
       $(".dot")?.classList.remove("dot");
+      return;
+    }
+    if (a === "disable") {
+      await disconnectPush();
+      show(
+        "اعلان‌ها",
+        "اعلان این دستگاه غیرفعال شد. پیام‌ها در برنامه باقی می‌مانند.",
+      );
       return;
     }
     if (a === "push") {
@@ -332,10 +415,14 @@ document.onclick = async (e) => {
             applicationServerKey: state.publicKey,
           }));
         await api("push", sub.toJSON());
-        $("#result").textContent = "اعلان مرورگر فعال شد.";
+        button.dataset.action = "disable";
+        button.textContent = "قطع اعلان این دستگاه";
+        if ($("#result"))
+          $("#result").textContent = "اعلان این دستگاه فعال شد.";
       } catch {
-        $("#result").textContent =
-          "فعال نشد. مجوز اعلان و پشتیبانی مرورگر را بررسی کنید.";
+        if ($("#result"))
+          $("#result").textContent =
+            "فعال نشد. مجوز اعلان و پشتیبانی مرورگر را بررسی کنید.";
       }
       return;
     }
@@ -370,12 +457,13 @@ document.onsubmit = async (e) => {
   const form = e.target,
     f = new FormData(form),
     data = Object.fromEntries(f);
-  for (const k of ["phone", "code", "km", "next", "days"])
+  for (const k of ["phone", "otp", "code", "km", "next", "days"])
     if (data[k]) data[k] = en(data[k].trim());
   const card = form.id === "card";
   if (card) {
     for (const k of ["km", "next", "days"])
       data[k] = /^\d+$/.test(data[k]) ? Number(data[k]) : null;
+    if (form.dataset.request) data.request = form.dataset.request;
     data.items = [0, ...f.getAll("items").map(Number)];
     const issue = !Number.isInteger(data.km)
       ? "کیلومتر فعلی را با عدد وارد کنید."
@@ -389,28 +477,68 @@ document.onsubmit = async (e) => {
       return;
     }
   } else data.role = role;
-  form.querySelector("button").disabled = true;
+  const submitButton = form.querySelector(".primary");
+  if (submitButton.disabled) return;
+  submitButton.disabled = true;
+  const label = submitButton.textContent;
+  submitButton.textContent = "لطفاً صبر کنید…";
   try {
-    await api(card ? "cards" : signup ? "register" : "login", data);
+    const saved = await api(
+      card ? "cards" : recovering ? "reset" : signup ? "register" : "login",
+      data,
+    );
+    signup = recovering = false;
+    const updated = await api("state");
     reset();
-    await load();
-    if (card) detail(state.cards[0], true);
+    state = updated;
+    render();
+    const result = card && state.cards?.find((c) => c.id === saved.card);
+    if (result) detail(result, true);
   } catch (e) {
     form.querySelector(".err").textContent = e.message;
   } finally {
-    form.querySelector("button").disabled = false;
+    submitButton.disabled = false;
+    submitButton.textContent = label;
   }
 };
-load(true).catch((e) => (root.textContent = e.message));
-setInterval(async () => {
-  if (state.user && !modal.open && !document.hidden) {
+function start() {
+  load(true).catch((e) => {
+    root.innerHTML =
+      '<main class="auth"><section><p>' +
+      esc(e.message) +
+      "</p>" +
+      btn("retry", "تلاش دوباره", "", "primary") +
+      "</section></main>";
+  });
+}
+if ("serviceWorker" in navigator)
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+start();
+let checking = false;
+async function refresh() {
+  if (checking || !state.user || modal.open || document.hidden) return;
+  checking = true;
+  const previous = state;
+  try {
     const updated = await api("state");
     if (
-      JSON.stringify(updated) !== JSON.stringify(state) &&
-      !$("#query")?.matches(":focus")
+      state === previous &&
+      !modal.open &&
+      !$("#query")?.matches(":focus") &&
+      JSON.stringify(updated) !== JSON.stringify(state)
     ) {
+      if (updated.user?.id !== state.user.id) reset();
       state = updated;
       render();
     }
+    $("#offline").hidden = true;
+  } catch {
+    $("#offline").hidden = false;
+  } finally {
+    checking = false;
   }
-}, 30000);
+}
+window.addEventListener("online", refresh);
+window.addEventListener("offline", () => ($("#offline").hidden = false));
+document.addEventListener("visibilitychange", refresh);
+setInterval(refresh, 30000);

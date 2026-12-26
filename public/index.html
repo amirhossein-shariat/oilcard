@@ -1,5 +1,9 @@
 <!doctype html>
 <html lang="fa" dir="rtl">
+  <meta name="theme-color" content="#ffba16" /><link
+    rel="manifest"
+    href="/app.webmanifest"
+  /><link rel="icon" href="/icon-192.png" />
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width, initial-scale=1"
@@ -11,6 +15,9 @@
   <script defer src="/icons.js"></script>
   <script defer src="/app.js"></script>
   <body>
+    <aside id="offline" role="status" hidden>
+      ارتباط قطع شده است. اطلاعات ممکن است به‌روز نباشد.
+    </aside>
     <div id="root"></div>
     <dialog></dialog>
   </body>

@@ -16,7 +16,13 @@ CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT);`);
 const one = (sql, ...args) => db.prepare(sql).get(...args);
 const all = (sql, ...args) => db.prepare(sql).all(...args);
 const run = (sql, ...args) => db.prepare(sql).run(...args);
-const code = () => String(randomInt(10000000, 100000000));
+function code() {
+  let value;
+  do {
+    value = String(randomInt(10000000, 100000000));
+  } while (one("SELECT 1 FROM users WHERE code=?", value));
+  return value;
+}
 const day = 86400000;
 if (demo && !one("SELECT id FROM users LIMIT 1")) {
   db.exec("BEGIN");
@@ -64,3 +70,34 @@ if (demo && !one("SELECT id FROM users LIMIT 1")) {
   db.exec("COMMIT");
 }
 module.exports = { one, all, run, db, code, day, demo };
+
+// Additive migrations preserve existing accounts, cards and subscriptions.
+db.exec(`
+PRAGMA busy_timeout=5000;
+CREATE INDEX IF NOT EXISTS by_customer ON cards(customer,id);
+CREATE INDEX IF NOT EXISTS by_shop ON cards(shop,created);
+CREATE INDEX IF NOT EXISTS by_due ON cards(due) WHERE reminded=0;
+CREATE INDEX IF NOT EXISTS by_owner ON alerts(uid,id);
+CREATE TABLE IF NOT EXISTS receipts(
+ shop INTEGER REFERENCES users, request TEXT, card INTEGER REFERENCES cards,
+ PRIMARY KEY(shop, request)
+);
+CREATE TABLE IF NOT EXISTS deliveries(
+ alert INTEGER REFERENCES alerts, endpoint TEXT REFERENCES devices ON DELETE CASCADE,
+ card INTEGER REFERENCES cards, retry INTEGER DEFAULT 0, after INTEGER,
+ PRIMARY KEY(alert,endpoint)
+);
+CREATE INDEX IF NOT EXISTS ready ON deliveries(after);
+`);
+function transaction(fn) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = fn();
+    db.exec("COMMIT");
+    return result;
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
+}
+module.exports.transaction = transaction;

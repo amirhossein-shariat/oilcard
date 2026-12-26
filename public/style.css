@@ -707,3 +707,24 @@ form .item {
     font-size: 23px;
   }
 }
+#offline {
+  padding: 10px;
+  text-align: center;
+  background: #ffedc4;
+}
+.request-code {
+  background: #edf1f8;
+  width: 100%;
+}
+#verify p {
+  color: var(--muted);
+  font-size: 14px;
+  margin: 6px 0;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}
